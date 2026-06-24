@@ -1,0 +1,10 @@
+.git
+.gitignore
+.runs
+.env
+**/__pycache__
+**/*.pyc
+.pytest_cache
+*.egg-info
+docs
+essay

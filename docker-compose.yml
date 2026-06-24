@@ -1,0 +1,23 @@
+services:
+  cli:
+    build: .
+    image: checkout-copilot
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      # bind-mount source for fast dev iteration + persist outputs on the host
+      - ./checkout:/app/checkout
+      - ./cli.py:/app/cli.py
+      - ./tests:/app/tests
+      - ./docs:/app/docs
+      - ./.runs:/app/.runs
+    # `docker compose run --rm cli <args>` -> python cli.py <args>
+
+  test:
+    build: .
+    image: checkout-copilot
+    entrypoint: ["python", "-m", "pytest"]
+    volumes:
+      - ./checkout:/app/checkout
+      - ./tests:/app/tests

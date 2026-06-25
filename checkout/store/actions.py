@@ -51,6 +51,11 @@ def click(engine: StoreEngine, element_id: str) -> Page:
     elif element_id.startswith("view_"):
         engine.view_product(element_id[len("view_") :])
     elif element_id == "add_to_cart":
+        if engine.single_item_checkout and engine.cart:
+            raise ActionError(
+                "Express checkout: one item per order. Place the current item's order "
+                "before adding another."
+            )
         engine.add_to_cart()
     elif element_id.startswith("remove_"):
         engine.remove_from_cart(element_id[len("remove_") :])
@@ -65,6 +70,9 @@ def click(engine: StoreEngine, element_id: str) -> Page:
             raise ActionError("Cannot check out: the cart is empty.")
         engine.go_checkout()
     elif element_id == "place_order":
+        # Multiple orders are allowed (one checkout per item). A *re-pay of the same cart*
+        # is impossible because place_order empties the cart — so the only guard we need is
+        # the non-empty-cart check below.
         missing = []
         if not engine.cart:
             missing.append("cart is empty")

@@ -11,8 +11,11 @@ from dataclasses import dataclass, field
 
 from .engine import StoreEngine
 
-# How many results we show per page (pagination exists to stress context mgmt in v4).
-PAGE_SIZE = 6
+# Results shown per page. High enough that a search for the requested "{color}
+# {category}" always surfaces the correct answer (no hidden "next page" trap — a task
+# must be solvable, so failures are attributable to the model or harness, not the store).
+# A long, cluttered list is the honest way to stress context management (v3 ledger).
+PAGE_SIZE = 12
 
 
 @dataclass
@@ -57,6 +60,12 @@ def _nav(engine: StoreEngine) -> list[Element]:
     ]
 
 
+def _promo_codes(engine: StoreEngine) -> str:
+    """The available promo-code *names* — discounts are deliberately NOT shown, so the
+    agent has to apply one to discover how much it saves."""
+    return ", ".join(sorted(engine.coupons))
+
+
 def render(engine: StoreEngine) -> Page:
     name = engine.page
     if name == "results":
@@ -76,6 +85,11 @@ def _render_results(engine: StoreEngine) -> Page:
     els: list[Element] = _nav(engine)
     els.append(Element("search_box", "input", "Search", {"value": engine.search_value}))
     els.append(Element("search_btn", "button", "Search"))
+    if engine.coupons:
+        els.append(Element(
+            "promo_banner", "text",
+            f"\U0001f3f7 Promo codes available at checkout: {_promo_codes(engine)}",
+        ))
 
     results = engine.search_results()[:PAGE_SIZE]
     if not results:
@@ -137,17 +151,7 @@ def _render_cart(engine: StoreEngine) -> Page:
             )
         )
         els.append(Element(f"remove_{pid}", "button", f"Remove {p.title}"))
-    els.append(Element("coupon_box", "input", "Coupon code", {"value": engine.coupon_value}))
-    els.append(Element("apply_coupon", "button", "Apply coupon"))
-    applied = engine.applied_coupon or "none"
-    els.append(
-        Element(
-            "totals",
-            "text",
-            f"Subtotal ${engine.subtotal():.2f} — discount ${engine.discount_amount():.2f} "
-            f"(coupon: {applied}) — total ${engine.total():.2f}",
-        )
-    )
+    els.append(Element("subtotal", "text", f"Subtotal ${engine.subtotal():.2f}"))
     els.append(Element("checkout", "button", "Proceed to checkout"))
     return Page("cart", els)
 
@@ -158,18 +162,42 @@ def _render_checkout(engine: StoreEngine) -> Page:
     els.append(
         Element("ship_address", "input", "Shipping address", {"value": engine.ship_address_value})
     )
-    els.append(Element("totals", "text", f"Order total ${engine.total():.2f}"))
+    # Promo codes live here. Names only — apply one to see how much it takes off.
+    if engine.coupons:
+        els.append(Element(
+            "promo_codes", "text",
+            f"Promo codes you can try: {_promo_codes(engine)} "
+            f"(apply one to see your discount — pick the biggest)",
+        ))
+    els.append(Element("coupon_box", "input", "Coupon code", {"value": engine.coupon_value}))
+    els.append(Element("apply_coupon", "button", "Apply coupon"))
+    # Once a code is applied we reveal how much it took off (in % too) — that's the discovery.
+    # The promo list above still shows names only, so each code's value is learned by applying.
+    if engine.applied_coupon:
+        pct = round(engine.coupons[engine.applied_coupon].discount * 100)
+        coupon_str = f"discount ${engine.discount_amount():.2f} ({pct}% off, coupon: {engine.applied_coupon})"
+    else:
+        coupon_str = "discount $0.00 (coupon: none)"
+    els.append(
+        Element(
+            "totals",
+            "text",
+            f"Subtotal ${engine.subtotal():.2f} — {coupon_str} — total ${engine.total():.2f}",
+        )
+    )
     els.append(Element("place_order", "button", "Place order & pay"))
     return Page("checkout", els)
 
 
 def _render_confirmation(engine: StoreEngine) -> Page:
+    o = engine.last_order
+    text = (
+        f"Order {o.order_id} confirmed. Total charged ${o.total:.2f}." if o else "No order."
+    )
     els = [
         Element(
-            "confirmation",
-            "text",
-            f"Order {engine.order_id} confirmed. Total charged ${engine.order_total:.2f}.",
-            {"order_id": engine.order_id, "total": engine.order_total},
+            "confirmation", "text", text,
+            {"order_id": o.order_id, "total": o.total} if o else {},
         ),
         Element("nav_search", "link", "Continue shopping"),
     ]

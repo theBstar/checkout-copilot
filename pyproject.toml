@@ -4,10 +4,12 @@ version = "0.1.0"
 description = "Harness engineering demo: a from-scratch Codex-style agent that learns to check out reliably"
 requires-python = ">=3.11"
 dependencies = [
-    "anthropic>=0.40",
+    "openai>=1.40",
     "pydantic>=2.6",
     "rich>=13.7",
     "typer>=0.12",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
 ]
 
 [project.optional-dependencies]

@@ -81,8 +81,32 @@ TOOLS = [
 ]
 
 
-def build_registry() -> ToolRegistry:
+def _remember(engine, note: str) -> ToolResult:
+    from ..memory import append_memory
+
+    append_memory(note)
+    return ToolResult(ok=True, summary=f"saved to memory: {note[:80]}")
+
+
+REMEMBER = ToolSpec(
+    name="remember",
+    description=(
+        "Save a short note or lesson to your long-term memory so future sessions start with it. "
+        "Use it when you learn something reusable (a useful habit, a pitfall to avoid)."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {"note": {"type": "string", "description": "The lesson to remember (one sentence)."}},
+        "required": ["note"],
+    },
+    handler=_remember,
+)
+
+
+def build_registry(memory: bool = False) -> ToolRegistry:
     reg = ToolRegistry()
     for spec in TOOLS:
         reg.register(spec)
+    if memory:  # v4 (learning) gets the remember tool
+        reg.register(REMEMBER)
     return reg

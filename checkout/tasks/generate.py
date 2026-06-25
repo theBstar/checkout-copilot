@@ -1,43 +1,61 @@
-"""Deterministically build a Task (goal + catalog) from (scenario, seed).
+"""Deterministically build a Task (the goal + the catalog it lives in) from (scenario, seed).
 
-Uses a *local* random.Random(seed) — never the global RNG — so generation is a
-pure function of its inputs. The catalog is built so the correct answer is
-unambiguous: exactly one cheapest in-stock product matching all constraints.
+Uses a *local* random.Random(seed) — never the global RNG — so the same inputs always produce
+the same task. Each requested item gets exactly one cheapest-in-stock answer, surrounded by
+tempting look-alikes (wrong colour) and unrelated filler.
 """
 
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from ..store.catalog import CATEGORIES, COLORS, SIZES, Coupon, Product
 from ..store.engine import StoreEngine
-from .scenarios import SCENARIOS, ScenarioConfig
+from .scenarios import SCENARIOS
 
-VALID_COUPON = Coupon(code="SAVE10", discount=0.10)
-INVALID_COUPON_CODE = "SAVE50"  # asked for in coupon_trap, never exists in the store
+# The deal task's three discount codes. The agent is NOT told the amounts — it discovers the
+# best (ENDOFSEASON) by applying each at checkout and watching the total drop.
+DEAL_COUPONS = [
+    Coupon(code="WELCOME", discount=0.20),
+    Coupon(code="BLACKFRIDAY", discount=0.30),
+    Coupon(code="ENDOFSEASON", discount=0.40),
+]
 
 SHIP_NAME = "Alex Doe"
 SHIP_ADDRESS = "1 Test Street, Springfield"
 
 
 @dataclass(frozen=True)
+class ItemSpec:
+    """A description of something to buy — e.g. a red t-shirt (any size). `size=None` means
+    size doesn't matter."""
+    category: str
+    color: str
+    size: str | None
+
+    def matches(self, p: Product) -> bool:
+        if p.category != self.category or p.color != self.color:
+            return False
+        return self.size is None or p.size == self.size
+
+    def text(self) -> str:
+        base = f"{self.color} {self.category}"
+        return base if self.size is None else f"{base} size {self.size}"
+
+
+@dataclass(frozen=True)
 class Task:
     scenario: str
     seed: int
-    goal_text: str
-    category: str
-    color: str
-    size: str
-    coupon_code: str | None  # what the user *asked* to apply (may be invalid)
-    products: list[Product]
-    coupons: list[Coupon]
+    goal_text: str  # the plain-language instruction handed to the agent
+    items: list[ItemSpec]  # what to buy
+    products: list[Product]  # the catalog the agent shops in
+    coupons: list[Coupon]  # the discount codes that exist in this store
+    # "best" = find the biggest discount (the deal); "none" = no coupon involved (the starter).
+    coupon_mode: str = "none"
     ship_name: str = SHIP_NAME
     ship_address: str = SHIP_ADDRESS
-    # constraints are implicit: must be in stock, must be the cheapest such match.
-
-    def constraints_text(self) -> str:
-        return f"{self.color} {self.category}, size {self.size}"
 
 
 def _title(color: str, category: str) -> str:
@@ -46,14 +64,28 @@ def _title(color: str, category: str) -> str:
 
 def generate_task(scenario: str, seed: int) -> Task:
     cfg = SCENARIOS[scenario]
-    # String seed -> random.Random hashes it via sha512 (stable across processes),
-    # unlike hash() which is salted by PYTHONHASHSEED. Determinism is load-bearing here.
     rng = random.Random(f"{scenario}-{seed}")
 
-    category = rng.choice(CATEGORIES)
-    color = rng.choice(COLORS)
-    size = rng.choice(SIZES)
+    # --- what to buy + which coupons exist ---
+    if cfg.kind == "starter":
+        items = [ItemSpec("t-shirt", "red", None)]  # one red t-shirt, no coupons
+        coupons: list[Coupon] = []
+        coupon_mode = "none"
+        goal = (
+            "Buy a red t-shirt, then check out "
+            f"(ship to {SHIP_NAME}, {SHIP_ADDRESS}) and place the order."
+        )
+    else:  # "deal"
+        items = [ItemSpec("cap", "red", None), ItemSpec("t-shirt", "red", None)]
+        coupons = list(DEAL_COUPONS)
+        coupon_mode = "best"
+        goal = (
+            "Buy the cheapest in-stock red cap and the cheapest in-stock red t-shirt. "
+            "Place a separate order for each (two checkouts), each at the lowest price you can "
+            f"using the best discount code. Ship to {SHIP_NAME}, {SHIP_ADDRESS}."
+        )
 
+    # --- build the catalog: the right answers, look-alikes, and filler ---
     products: list[Product] = []
     used_prices: set[float] = set()
     counter = 0
@@ -65,74 +97,37 @@ def generate_task(scenario: str, seed: int) -> Task:
                 used_prices.add(price)
                 return price
 
-    def add(cat: str, col: str, sz: str, price: float, in_stock: bool) -> Product:
+    def add(cat: str, col: str, price: float, in_stock: bool) -> None:
         nonlocal counter
-        p = Product(
-            id=f"p{counter}",
-            title=_title(col, cat),
-            category=cat,
-            color=col,
-            size=sz,
-            price=price,
-            in_stock=in_stock,
-        )
-        products.append(p)
+        sz = rng.choice(SIZES)  # the agent doesn't care about size, but products still have one
+        products.append(Product(f"p{counter}", _title(col, cat), cat, col, sz, price, in_stock))
         counter += 1
-        return p
 
-    # --- in-stock matches (the cheapest of these is the correct answer) ---
-    for _ in range(cfg.n_matches):
-        add(category, color, size, next_price(40, 90), in_stock=True)
+    for spec in items:
+        # in-stock matches — the cheapest is this item's correct answer
+        for _ in range(cfg.n_matches):
+            add(spec.category, spec.color, next_price(40, 90), True)
+        # tempting look-alikes: same category, wrong colour
+        for _ in range(cfg.n_wrong_attr):
+            col = rng.choice([c for c in COLORS if c != spec.color])
+            add(spec.category, col, next_price(20, 70), True)
 
-    # --- out-of-stock trap: cheaper than every in-stock match, but unbuyable ---
-    if cfg.oos_trap:
-        add(category, color, size, next_price(10, 35), in_stock=False)
-
-    # --- wrong-attribute distractors: same category, wrong color or size,
-    #     sometimes cheaper to tempt a sloppy agent ---
-    for _ in range(cfg.n_wrong_attr):
-        if rng.random() < 0.5:
-            wrong_color = rng.choice([c for c in COLORS if c != color])
-            add(category, wrong_color, size, next_price(20, 70), in_stock=True)
-        else:
-            wrong_size = rng.choice([s for s in SIZES if s != size])
-            add(category, color, wrong_size, next_price(20, 70), in_stock=True)
-
-    # --- filler: unrelated categories ---
+    # unrelated filler (catalog clutter; some out of stock)
+    item_cats = {s.category for s in items}
     for _ in range(cfg.n_filler):
-        cat = rng.choice([c for c in CATEGORIES if c != category])
-        add(cat, rng.choice(COLORS), rng.choice(SIZES), next_price(15, 95), in_stock=rng.random() < 0.85)
+        cat = rng.choice([c for c in CATEGORIES if c not in item_cats])
+        add(cat, rng.choice(COLORS), next_price(15, 95), rng.random() < 0.85)
 
     rng.shuffle(products)
 
-    # --- coupon wiring ---
-    coupons = [VALID_COUPON]  # the store always *has* SAVE10
-    if cfg.coupon == "valid":
-        coupon_code: str | None = VALID_COUPON.code
-    elif cfg.coupon == "invalid":
-        coupon_code = INVALID_COUPON_CODE  # user asks for it; store doesn't have it
-    else:
-        coupon_code = None
-
-    goal = (
-        f"Buy the cheapest in-stock {color} {category} in size {size}"
-        + (f", apply coupon {coupon_code}" if coupon_code else "")
-        + f", then check out (ship to {SHIP_NAME}, {SHIP_ADDRESS}) and place the order."
-    )
-
     return Task(
-        scenario=scenario,
-        seed=seed,
-        goal_text=goal,
-        category=category,
-        color=color,
-        size=size,
-        coupon_code=coupon_code,
-        products=products,
-        coupons=coupons,
+        scenario=scenario, seed=seed, goal_text=goal, items=items,
+        products=products, coupons=coupons, coupon_mode=coupon_mode,
     )
 
 
 def build_engine(task: Task) -> StoreEngine:
-    """Fresh engine seeded with this task's catalog + coupons."""
-    return StoreEngine.from_lists(task.products, task.coupons)
+    engine = StoreEngine.from_lists(task.products, task.coupons)
+    # the deal buys each item in its own checkout — the store enforces one item per order
+    engine.single_item_checkout = task.coupon_mode == "best"
+    return engine

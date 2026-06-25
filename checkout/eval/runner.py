@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-from ..harness import HARNESSES
+from ..harness import HARNESSES, MEMORY_VERSIONS
 from ..model.client import ModelClient
 from ..model.transcript import Transcript
 from ..tasks.generate import build_engine, generate_task
@@ -41,8 +41,9 @@ def run_trial(
 
     client = client_factory(transcript)
     try:
+        registry = build_registry(memory=version in MEMORY_VERSIONS)
         result = HARNESSES[version].run_agent(
-            task, engine, build_registry(), client, max_steps=max_steps
+            task, engine, registry, client, max_steps=max_steps
         )
         stopped, steps = result.stopped_reason, result.steps
     except Exception as exc:  # never let one bad run sink the suite

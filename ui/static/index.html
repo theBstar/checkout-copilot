@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Checkout Copilot — harness engineering demo</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#0b0f14; --border:#30363d; --text:#c9d1d9;
+    --dim:#8b949e; --green:#3fb950; --red:#f85149; --amber:#d29922; --blue:#58a6ff; --mag:#bc8cff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
+  code,pre,.mono{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+  header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  header .sub{color:var(--dim);font-size:13px}
+  header .thesis{color:var(--mag)}
+  .controls{display:flex;gap:10px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap;background:var(--panel)}
+  .controls label{color:var(--dim);font-size:12px;margin-right:4px}
+  select,input{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:13px}
+  input[type=number]{width:64px}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  .seg button{background:transparent;color:var(--dim);border:0;padding:6px 14px;cursor:pointer;font-size:13px}
+  .seg button.active{background:var(--blue);color:#06101f;font-weight:600}
+  .run{background:var(--green);color:#04130a;border:0;border-radius:8px;padding:7px 18px;font-weight:700;cursor:pointer;font-size:13px}
+  .run:disabled{opacity:.5;cursor:default}
+  main{padding:14px}
+  .grid3{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:12px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:1150px){.grid3{grid-template-columns:1fr}}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+  .pane{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+  .pane > .head{padding:8px 12px;border-bottom:1px solid var(--border);font-size:12px;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
+  .pane .head .vtitle{color:var(--text);font-weight:600}
+  pre.code{margin:0;max-height:74vh;overflow:auto;font-size:12px;background:#0b0f14}
+  pre.code code{padding:12px;display:block}
+  .trace{padding:10px 12px;overflow:auto;max-height:42vh;min-height:160px}
+  .compare .trace{max-height:34vh}
+  .task{border-left:3px solid var(--blue);padding:6px 10px;margin-bottom:8px;background:#0e1726;border-radius:0 6px 6px 0}
+  .task b{color:var(--blue)} .task .meta{color:var(--dim);font-size:12px;margin-top:3px}
+  .row{display:flex;gap:8px;align-items:flex-start;padding:3px 4px;border-radius:6px}
+  .row .ic{width:18px;text-align:center;flex:0 0 18px}
+  .row .body{min-width:0;flex:1}
+  .row .sub{color:var(--dim);font-size:12px;word-break:break-word}
+  .tool.ok .ic{color:var(--green)} .tool.err .ic{color:var(--red)} .tool.err .sub{color:#ffb4ad}
+  .model{color:var(--dim)} .model .txt{color:#e6c07b}
+  .callout{margin:6px 0;padding:7px 10px;border-radius:6px;font-size:13px}
+  .verify{background:#2b2300;border-left:3px solid var(--amber);color:#f0d894}
+  .critic{background:#2b1400;border-left:3px solid #ff7b29;color:#ffd0ab}
+  .approval{background:#0d2233;border-left:3px solid var(--blue);color:#bfe1ff}
+  .memory{background:#10231a;border-left:3px solid #2ea043;color:#a8f0c0}
+  #memBtn.pulse{color:#2ea043!important;background:#10231a;border-radius:6px;transition:background .2s,color .2s}
+  #verDesc{padding:7px 18px;border-bottom:1px solid var(--border);background:#0d1117;font-size:12.5px;color:var(--dim);line-height:1.55}
+  #verDesc b{color:#cdd9e5}
+  #verDesc .vid{display:inline-block;min-width:30px;padding:1px 7px;margin-right:7px;border-radius:4px;background:#1b2330;color:var(--blue);font-weight:700;text-align:center;font-size:12px}
+  #verDesc .vrow + .vrow{margin-top:5px}
+  .error{background:#2b0d0d;border-left:3px solid var(--red);color:#ffb4ad}
+  .apbtns{margin-top:7px;display:flex;gap:8px}
+  .apbtn{border:0;border-radius:6px;padding:5px 16px;font-weight:700;cursor:pointer;font-size:13px}
+  .apbtn.order{background:#2ea043;color:#04130a}
+  .apbtn.cancel{background:#6e3030;color:#ffd6d6}
+  .apbtn:disabled{opacity:.45;cursor:default}
+  .apbtn.chosen{outline:2px solid #fff}
+  .verdict{margin-top:10px;padding:10px 12px;border-radius:8px;display:flex;flex-direction:column;gap:8px}
+  .verdict.pass{background:#0f2a17;border:1px solid var(--green)} .verdict.fail{background:#2a1115;border:1px solid var(--red)}
+  .badge{font-weight:800;font-size:15px}
+  .verdict.pass .badge{color:var(--green)} .verdict.fail .badge{color:var(--red)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:11px;padding:2px 7px;border-radius:20px;border:1px solid var(--border);color:var(--dim)}
+  .chip.y{border-color:var(--green);color:var(--green)} .chip.n{border-color:var(--red);color:var(--red)}
+  .vmeta{color:var(--dim);font-size:12px}
+  .spin{display:inline-block;width:9px;height:9px;border:2px solid var(--dim);border-top-color:transparent;border-radius:50%;animation:s .7s linear infinite;vertical-align:middle}
+  @keyframes s{to{transform:rotate(360deg)}}
+
+  /* ---- the simulated storefront, drawn to look like a real site ---- */
+  .browser{background:#fff;color:#1b2330;border-bottom:1px solid var(--border);min-height:220px}
+  .compare .browser{min-height:180px}
+  .chrome{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#e9edf2;border-bottom:1px solid #d4dae2}
+  .chrome .dot{width:10px;height:10px;border-radius:50%}
+  .chrome .r{background:#ff5f57}.chrome .y{background:#febc2e}.chrome .g{background:#28c840}
+  .chrome .url{margin-left:8px;flex:1;background:#fff;border:1px solid #d4dae2;border-radius:14px;padding:3px 10px;font:12px ui-monospace,monospace;color:#5b6675}
+  .viewport{padding:12px 14px;max-height:46vh;overflow:auto}
+  .compare .viewport{max-height:36vh}
+  .viewport.flash{animation:vf .5s ease}
+  @keyframes vf{0%{background:#eaf3ff}100%{background:#fff}}
+  .snav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eef1f5;padding-bottom:8px;margin-bottom:10px}
+  .snav .brand{font-weight:800;color:#1b2330;letter-spacing:.2px}
+  .snav .links{display:flex;gap:8px}
+  .navlink{font-size:12px;color:#41506a;background:#f1f4f8;border:1px solid #e0e6ee;border-radius:14px;padding:3px 10px}
+  .navlink.hot{outline:2px solid var(--blue)}
+  .searchbar{display:flex;gap:6px;margin-bottom:12px}
+  .searchbar .sfield{flex:1}
+  .sfield{background:#f6f8fb;border:1px solid #dde3ec;border-radius:7px;padding:6px 9px;color:#1b2330;font-size:13px}
+  .sfield.hot{outline:2px solid var(--blue);background:#eaf3ff}
+  .sfield .lbl{font-size:10px;color:#8893a5;text-transform:uppercase;letter-spacing:.4px}
+  .sfield .val{min-height:16px}
+  .sbtn{background:#1b2330;color:#fff;border:0;border-radius:7px;padding:7px 12px;font-size:13px;font-weight:600;cursor:default}
+  .sbtn.primary{background:var(--green);color:#04130a}
+  .sbtn.pay{background:#0b67d4}
+  .sbtn.hot{outline:3px solid var(--blue);outline-offset:1px;animation:pp .6s}
+  .sbtn.off{background:#e3e7ee;color:#9aa6b6}
+  @keyframes pp{0%{transform:scale(1)}50%{transform:scale(1.06)}100%{transform:scale(1)}}
+  .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .card{border:1px solid #e4e9f0;border-radius:9px;padding:10px;background:#fcfdff;position:relative}
+  .card.hot{outline:3px solid var(--blue);outline-offset:1px}
+  .card.oos{opacity:.55}
+  .card .emoji{font-size:22px}
+  .card .pt{font-weight:700;margin-top:3px;font-size:13px}
+  .card .pa{color:#7a8699;font-size:12px}
+  .card .pp{font-weight:800;margin-top:4px}
+  .card .sb{font-size:10px;padding:1px 6px;border-radius:10px;display:inline-block;margin-top:4px}
+  .sb.in{background:#e3f6ea;color:#1a8a45}.sb.out{background:#fde8e8;color:#c0322b}
+  .tag{position:absolute;top:6px;right:7px;font:10px ui-monospace,monospace;color:#aab4c4}
+  .prodbig{border:1px solid #e4e9f0;border-radius:9px;padding:14px;background:#fcfdff;margin-bottom:10px}
+  .prodbig .pt{font-weight:800;font-size:16px}
+  .line{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #e9edf3;font-size:13px}
+  .totals{margin-top:8px;font-weight:700;color:#1b2330}
+  .coupon{display:flex;gap:6px;margin:10px 0}
+  .form .sfield{margin-bottom:8px}
+  .ok-card{text-align:center;padding:18px;border:1px solid #cdeed7;background:#f1fbf4;border-radius:10px}
+  .ok-card .big{font-size:30px}
+  .ok-card .oid{font-weight:800;color:#1a8a45;font-size:16px;margin-top:4px}
+  .v0note{padding:18px;color:#5b6675;font-size:13px;text-align:center}
+  .v0note b{color:#1b2330}
+</style>
+</head>
+<body>
+<header>
+  <h1>Checkout Copilot</h1>
+  <span class="sub">same weak model throughout — <span class="thesis">the harness is the only thing that changes</span></span>
+</header>
+
+<div class="controls">
+  <div class="seg" id="mode">
+    <button data-mode="single" class="active">Single</button>
+    <button data-mode="compare">Compare</button>
+  </div>
+  <label>model</label><select id="model" title="held constant across versions within a run"></select>
+  <span id="singleCtl"><label>version</label><select id="version"></select></span>
+  <span id="compareCtl" style="display:none">
+    <label>A</label><select id="versionA"></select>
+    <label>B</label><select id="versionB"></select>
+  </span>
+  <button class="run" id="runBtn">▶ Run</button>
+  <button class="seg" id="memBtn" style="padding:6px 12px;color:var(--dim);cursor:pointer">🧠 memory</button>
+  <span id="status" class="vmeta">each run = a fresh random store</span>
+</div>
+<div id="verDesc"></div>
+<div id="memPanel" style="display:none;padding:8px 18px;border-bottom:1px solid var(--border);background:#0b0f14">
+  <span class="vmeta">v4 learning — the agent's live working memory (learned codes persist across runs):</span>
+  <button id="memClear" class="seg" style="padding:3px 10px;margin-left:8px;color:#ffb4ad;cursor:pointer">clear</button>
+  <div id="memList" class="mono" style="font-size:12px;margin-top:6px;color:#a8f0c0"></div>
+</div>
+
+<main>
+  <!-- SINGLE: browser | trace | code -->
+  <div id="singleView" class="grid3">
+    <div class="pane">
+      <div class="head"><span>store (simulated — rendered live)</span></div>
+      <div class="browser" id="sBrowser"></div>
+    </div>
+    <div class="pane">
+      <div class="head"><span>live agent trace</span><span class="vmeta" id="sMeta"></span></div>
+      <div class="trace" id="sTrace"></div>
+    </div>
+    <div class="pane">
+      <div class="head"><span>chapter source</span><span class="vtitle" id="codeTitle"></span></div>
+      <pre class="code"><code id="code" class="language-python"></code></pre>
+    </div>
+  </div>
+
+  <!-- COMPARE: each side = browser + trace -->
+  <div id="compareView" class="grid2 compare" style="display:none">
+    <div class="pane">
+      <div class="head"><span class="vtitle" id="titleA"></span><span class="vmeta" id="aMeta"></span></div>
+      <div class="browser" id="aBrowser"></div>
+      <div class="trace" id="aTrace"></div>
+    </div>
+    <div class="pane">
+      <div class="head"><span class="vtitle" id="titleB"></span><span class="vmeta" id="bMeta"></span></div>
+      <div class="browser" id="bBrowser"></div>
+      <div class="trace" id="bTrace"></div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+let VERSIONS = [], MODE = "single", running = false, streams = [], pending = 0;
+
+// the `demo` version runs the gentle one-t-shirt task; everything else runs the full deal
+function scenarioFor(version){ return version === 'demo' ? 'starter' : 'deal'; }
+
+async function boot(){
+  VERSIONS = await (await fetch('/api/versions')).json();
+  const models = await (await fetch('/api/models')).json();
+  models.forEach(m => $('#model').add(new Option(m.label, m.id)));
+  for (const sel of ['#version','#versionA','#versionB']){
+    const e = $(sel); VERSIONS.forEach(v => e.add(new Option(`${v.id} — ${v.title}`, v.id)));
+  }
+  $('#versionA').value='v0'; $('#versionB').value='v4'; $('#version').value='demo';
+  loadCode($('#version').value);
+  renderVerDesc();
+}
+
+function verInfo(id){ return VERSIONS.find(v=>v.id===id) || {id, title:'', desc:''}; }
+function verRow(id){ const v=verInfo(id);
+  return `<div class="vrow"><span class="vid">${esc(v.id)}</span><b>${esc(v.title)}</b> — ${esc(v.desc)}</div>`; }
+function renderVerDesc(){
+  $('#verDesc').innerHTML = MODE==='single'
+    ? verRow($('#version').value)
+    : verRow($('#versionA').value) + verRow($('#versionB').value);
+}
+async function loadCode(v){
+  // demo reuses the v0 agent, so show that filename for it
+  $('#codeTitle').textContent = (v === 'demo' ? 'v0_agent' : v + '_*') + '.py';
+  const src = await (await fetch('/api/code/'+v)).text();
+  const el = $('#code'); el.textContent = src; el.removeAttribute('data-highlighted');
+  if (window.hljs) hljs.highlightElement(el);
+}
+
+function esc(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function emoji(t){ t=(t||'').toLowerCase();
+  if(t.includes('hoodie'))return'🧥'; if(t.includes('t-shirt')||t.includes('shirt'))return'👕';
+  if(t.includes('sneaker'))return'👟'; if(t.includes('backpack'))return'🎒'; if(t.includes('cap'))return'🧢'; return'🛍️'; }
+function splitProduct(text){ const p=(text||'').split(' — '); return {title:p[0]||text||'', attrs:p[1]||'', price:(p[2]||'').replace(/\((in stock|OUT OF STOCK)\)/i,'').trim()}; }
+
+// ---- render the simulated store as a storefront ----
+function paintStore(el, page, elements, activeId){
+  if (!el) return;
+  const byId = {}; (elements||[]).forEach(e=>byId[e.id]=e);
+  const hot = id => id===activeId ? ' hot' : '';
+  const navlinks = (elements||[]).filter(e=>e.id==='nav_search'||e.id==='nav_cart')
+    .map(n=>`<span class="navlink${hot(n.id)}">${esc(n.text)}</span>`).join('');
+  const nav = `<div class="snav"><span class="brand">🛍 demo.store</span><div class="links">${navlinks}</div></div>`;
+
+  const inputEl = e => e ? `<div class="sfield${hot(e.id)}"><div class="lbl">${esc(e.text)}</div><div class="val">${esc((e.state&&e.state.value)||'')||'&nbsp;'}</div></div>` : '';
+  const btnEl = (e,cls='') => e ? `<button class="sbtn ${cls}${(e.state&&e.state.disabled)?' off':''}${hot(e.id)}">${esc(e.text)}</button>` : '';
+
+  let body='';
+  if (page==='results'){
+    const prods = (elements||[]).filter(e=>e.role==='product').map(p=>{
+      const sp=splitProduct(p.text); const oos=!(p.state&&p.state.in_stock);
+      return `<div class="card${hot(p.id)}${oos?' oos':''}"><span class="tag">${p.id}</span>
+        <div class="emoji">${emoji(sp.title)}</div><div class="pt">${esc(sp.title)}</div>
+        <div class="pa">${esc(sp.attrs)}</div><div class="pp">${esc(sp.price)}</div>
+        <div class="sb ${oos?'out':'in'}">${oos?'out of stock':'in stock'}</div></div>`;
+    }).join('') || `<div class="v0note">No products match.</div>`;
+    body = `<div class="searchbar">${inputEl(byId['search_box'])}${btnEl(byId['search_btn'])}</div><div class="pgrid">${prods}</div>`;
+  } else if (page==='product'){
+    const info = byId['product_info']; const sp = info?splitProduct(info.text):{title:'',attrs:'',price:''};
+    body = `<div class="prodbig"><div class="emoji" style="font-size:30px">${emoji(sp.title)}</div>
+      <div class="pt">${esc(sp.title)}</div><div class="pa">${esc(sp.attrs)}</div><div class="pp" style="font-size:18px">${esc(sp.price)}</div></div>
+      ${btnEl(byId['add_to_cart'],'primary')}`;
+  } else if (page==='cart'){
+    const items = (elements||[]).filter(e=>e.id.startsWith('item_')).map(i=>`<div class="line"><span>${esc(i.text)}</span></div>`).join('') || '<div class="v0note">Your cart is empty.</div>';
+    const sub = byId['subtotal']?`<div class="totals">${esc(byId['subtotal'].text)}</div>`:'';
+    body = `${items}${sub}<div style="margin-top:10px">${btnEl(byId['checkout'],'primary')}</div>`;
+  } else if (page==='checkout'){
+    const promo = byId['promo_codes']?`<div class="v0note">🎟 ${esc(byId['promo_codes'].text)}</div>`:'';
+    const coupon = byId['coupon_box']?`<div class="coupon">${inputEl(byId['coupon_box'])}${btnEl(byId['apply_coupon'])}</div>`:'';
+    body = `<div class="form">${inputEl(byId['ship_name'])}${inputEl(byId['ship_address'])}
+      ${promo}${coupon}
+      ${byId['totals']?`<div class="totals">${esc(byId['totals'].text)}</div>`:''}
+      <div style="margin-top:10px">${btnEl(byId['place_order'],'pay')}</div></div>`;
+  } else if (page==='confirmation'){
+    const c = byId['confirmation'];
+    body = `<div class="ok-card"><div class="big">✅</div><div class="oid">${esc(c?c.text:'Order confirmed')}</div></div>`;
+  }
+  const vp = `<div class="viewport">${nav}${body}</div>`;
+  const chrome = `<div class="chrome"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><div class="url">demo.store/${page||''}</div></div>`;
+  const prev = el.dataset.page;
+  el.innerHTML = chrome + vp;
+  const v = el.querySelector('.viewport');
+  if (prev && prev !== page && v) { v.classList.add('flash'); }
+  el.dataset.page = page||'';
+}
+
+function blankStore(el, note){
+  if(!el) return; el.dataset.page='';
+  el.innerHTML = `<div class="chrome"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><div class="url">demo.store</div></div><div class="viewport"><div class="v0note">${note||'waiting for the agent…'}</div></div>`;
+}
+
+// ---- trace rendering ----
+function fmtCall(name, input){
+  if (name==='observe') return 'observe()';
+  if (name==='click') return `click(${input.element_id})`;
+  if (name==='type_text') return `type_text(${input.element_id}, "${(input.text||'').slice(0,24)}")`;
+  return `${name}(${JSON.stringify(input)})`;
+}
+function row(cls, ic, html){ const d=document.createElement('div'); d.className='row '+cls; d.innerHTML=`<div class="ic">${ic}</div><div class="body">${html}</div>`; return d; }
+
+function handle(ev, ctx){
+  const k = ev.kind, T = ctx.trace;
+  if (k==='task'){
+    T.innerHTML='';
+    ctx.run_id = ev.run_id;
+    const tl = (ev.targets||[]).map(t=>`<b>${t.id}</b> (${esc(t.title)} ${t.size}, $${t.price.toFixed(2)})`).join(', ');
+    const d=document.createElement('div'); d.className='task';
+    d.innerHTML=`<b>TASK</b> ${esc(ev.goal)}<div class="meta">model: ${ev.model} · catalog: ${ev.catalog_size} · correct: ${tl}</div>`;
+    T.appendChild(d);
+    blankStore(ctx.browser);
+  } else if (k==='model_turn'){
+    if (ev.text) T.appendChild(row('model','🤖',`<span class="txt">${esc(ev.text)}</span>`));
+  } else if (k==='memory'){
+    updateMemory(ev.notes);                       // real-time: the panel reflects new learning
+  } else if (k==='scratchpad'){
+    updateScratchpad(ev.text); openMemPanel();    // v4's live working memory (codes + checklist)
+  } else if (k==='tool'){
+    if (ev.name==='remember'){
+      const d=document.createElement('div'); d.className='callout memory';
+      d.innerHTML='🧠 saved to memory: '+esc((ev.input&&ev.input.note)||'');
+      T.appendChild(d);
+      refreshMemory();
+    } else {
+      const cls = ev.is_error?'tool err':'tool ok', ic = ev.is_error?'✗':'▸';
+      const arrow = ev.page?` <span class="vmeta">→ ${ev.page}</span>`:'';
+      let h = `<span class="mono">${esc(fmtCall(ev.name, ev.input))}</span>${arrow}`;
+      if (ev.is_error) h += `<div class="sub">${esc(ev.summary)}</div>`;
+      T.appendChild(row(cls, ic, h));
+      paintStore(ctx.browser, ev.page, ev.elements, ev.input && ev.input.element_id);
+      // when a coupon is applied, v4 records its % — pull the updated memory live
+      if (ev.name==='click' && ev.input && ev.input.element_id==='apply_coupon' && !ev.is_error) refreshMemory();
+    }
+  } else if (k==='verify'){
+    const d=document.createElement('div'); d.className='callout verify'; d.innerHTML='⟲ '+esc(ev.text); T.appendChild(d);
+  } else if (k==='critic'){
+    const d=document.createElement('div'); d.className='callout critic'; d.innerHTML='🛑 '+esc(ev.text); T.appendChild(d);
+  } else if (k==='approval_request'){
+    const d=document.createElement('div'); d.className='callout approval';
+    d.innerHTML='🔒 '+esc(ev.text)+'<div class="apbtns"><button class="apbtn order" data-d="order">Order</button><button class="apbtn cancel" data-d="cancel">Cancel</button></div>';
+    T.appendChild(d);
+    d.querySelectorAll('.apbtn').forEach(btn=>btn.addEventListener('click',()=>{
+      d.querySelectorAll('.apbtn').forEach(b=>b.disabled=true); btn.classList.add('chosen');
+      fetch('/api/approve',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({run_id: ev.run_id||ctx.run_id, decision: btn.dataset.d})});
+    }));
+  } else if (k==='approval_resolved'){
+    const d=document.createElement('div'); d.className='vmeta'; d.style.padding='2px 10px';
+    d.textContent = ev.decision==='order' ? '→ approved — placing order' : '→ cancelled — no order'; T.appendChild(d);
+  } else if (k==='approval_timeout'){
+    const d=document.createElement('div'); d.className='callout error'; d.innerHTML='⏱ approval timed out — cancelled'; T.appendChild(d);
+  } else if (k==='error'){
+    const d=document.createElement('div'); d.className='callout error'; d.innerHTML='⚠ '+esc(ev.message); T.appendChild(d);
+  } else if (k==='score'){
+    const b=ev.breakdown, chip=(l,v)=>`<span class="chip ${v>=1?'y':'n'}">${l} ${v>=1?'✓':'✗'}</span>`;
+    const d=document.createElement('div'); d.className='verdict '+(ev.passed?'pass':'fail');
+    d.innerHTML=`<div class="badge">${ev.passed?'✓ PASSED':'✗ FAILED'}</div>
+      <div class="chips">${chip('order placed',ev.order_placed?1:0)}${chip('correct',b.correct_product)}${chip('coupon',b.coupon_applied)}${chip('no overbuy',b.no_overbuy)}${chip('total',b.total_correct)}</div>
+      <div class="vmeta mono">${esc(ev.detail)}</div>
+      <div class="vmeta">stopped: ${ev.stopped_reason} · steps: ${ev.steps} · out tokens: ${ev.usage.output_tokens}</div>`;
+    T.appendChild(d);
+    if (ctx.meta) ctx.meta.textContent=(ev.passed?'PASSED':'FAILED')+` · ${ev.steps} steps`;
+  }
+  T.scrollTop = T.scrollHeight;
+}
+
+function openRun(version, ctx, seed){
+  ctx.version = version;
+  const model=$('#model').value;
+  if (ctx.meta) ctx.meta.innerHTML='<span class="spin"></span> running…';
+  blankStore(ctx.browser);
+  const es = new EventSource(`/api/run?version=${version}&scenario=${scenarioFor(version)}&seed=${seed}&model=${encodeURIComponent(model)}`);
+  es.onmessage = e => { const ev=JSON.parse(e.data); handle(ev, ctx); if (ev.kind==='done'){ es.close(); finished(); } };
+  es.onerror = () => { es.close(); finished(); };
+  streams.push(es);
+}
+function finished(){ pending--; if (pending<=0){ running=false; $('#runBtn').disabled=false; } }
+
+function run(){
+  if (running) return;
+  streams.forEach(s=>s.close()); streams=[];
+  running=true; $('#runBtn').disabled=true;
+  const seed = Math.floor(Math.random()*1e9);  // fresh random store per Run (shared across compare sides)
+  if (MODE==='single'){
+    pending=1; openRun($('#version').value, {trace:$('#sTrace'), meta:$('#sMeta'), browser:$('#sBrowser')}, seed);
+  } else {
+    pending=2;
+    const a=$('#versionA').value, b=$('#versionB').value;
+    $('#titleA').textContent=a+' — '+(VERSIONS.find(v=>v.id===a)||{}).title;
+    $('#titleB').textContent=b+' — '+(VERSIONS.find(v=>v.id===b)||{}).title;
+    openRun(a, {trace:$('#aTrace'), meta:$('#aMeta'), browser:$('#aBrowser')}, seed);
+    openRun(b, {trace:$('#bTrace'), meta:$('#bMeta'), browser:$('#bBrowser')}, seed);
+  }
+}
+
+$('#mode').addEventListener('click', e=>{
+  const m=e.target.dataset.mode; if(!m) return; MODE=m;
+  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('active', b.dataset.mode===m));
+  $('#singleView').style.display=m==='single'?'grid':'none';
+  $('#compareView').style.display=m==='compare'?'grid':'none';
+  $('#singleCtl').style.display=m==='single'?'inline':'none';
+  $('#compareCtl').style.display=m==='compare'?'inline':'none';
+  renderVerDesc();
+});
+$('#version').addEventListener('change', e=>{ loadCode(e.target.value); renderVerDesc(); });
+$('#versionA').addEventListener('change', renderVerDesc);
+$('#versionB').addEventListener('change', renderVerDesc);
+$('#runBtn').addEventListener('click', run);
+
+function pulseMem(){ const b=$('#memBtn'); b.classList.add('pulse'); setTimeout(()=>b.classList.remove('pulse'), 700); }
+function openMemPanel(){ $('#memPanel').style.display='block'; }
+function updateMemory(notes){
+  notes = notes || [];
+  $('#memBtn').textContent = `🧠 memory (${notes.length})`;
+  $('#memList').innerHTML = notes.length
+    ? notes.map(n=>'• '+esc(n)).join('<br>')
+    : '<span class="vmeta">empty — run v4 and let the agent learn the discount codes</span>';
+  pulseMem();
+}
+function updateScratchpad(text){
+  $('#memBtn').textContent = '🧠 memory';
+  $('#memList').innerHTML = `<div style="white-space:pre-wrap">${esc(text||'')}</div>`;
+  pulseMem();
+}
+async function refreshMemory(){ updateMemory(await (await fetch('/api/memory')).json()); }
+$('#memBtn').addEventListener('click', ()=>{
+  const p=$('#memPanel'); p.style.display = p.style.display==='none'?'block':'none';
+  if (p.style.display==='block') refreshMemory();
+});
+$('#memClear').addEventListener('click', async ()=>{ await fetch('/api/memory',{method:'DELETE'}); refreshMemory(); });
+
+boot().then(refreshMemory);
+</script>
+</body>
+</html>

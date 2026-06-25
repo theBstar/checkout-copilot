@@ -1,4 +1,4 @@
-"""A minimal tool registry — just enough to produce Anthropic tool schemas and
+"""A minimal tool registry — just enough to produce OpenAI function schemas and
 dispatch tool calls. No framework; this is the whole thing."""
 
 from __future__ import annotations
@@ -30,12 +30,15 @@ class ToolRegistry:
     def names(self) -> list[str]:
         return list(self._tools)
 
-    def to_anthropic_schema(self) -> list[dict]:
+    def to_openai_schema(self) -> list[dict]:
         return [
             {
-                "name": s.name,
-                "description": s.description,
-                "input_schema": s.input_schema,
+                "type": "function",
+                "function": {
+                    "name": s.name,
+                    "description": s.description,
+                    "parameters": s.input_schema,
+                },
             }
             for s in self._tools.values()
         ]

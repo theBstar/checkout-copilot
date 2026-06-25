@@ -23,7 +23,7 @@ def test_optimal_solution_passes(scenario, seed):
 
 def test_fake_done_scores_zero():
     """The whole point: never clicking Pay = zero, no matter what the agent claims."""
-    task = generate_task("small", seed=0)
+    task = generate_task("deal", seed=0)
     engine = build_engine(task)  # untouched — nothing happened
     score = grade(engine, task)
     assert not score.order_placed
@@ -32,7 +32,7 @@ def test_fake_done_scores_zero():
 
 
 def test_wrong_product_fails_even_if_ordered():
-    task = generate_task("small", seed=0)
+    task = generate_task("starter", seed=0)
     engine = build_engine(task)
     # order a product that is NOT the correct one
     target = correct_product(task)
@@ -49,7 +49,7 @@ def test_wrong_product_fails_even_if_ordered():
 
 
 def test_overbuy_fails():
-    task = generate_task("small", seed=0)
+    task = generate_task("starter", seed=0)
     engine = build_engine(task)
     target = correct_product(task)
     extra = next(p for p in task.products if p.id != target.id and p.in_stock)
@@ -62,31 +62,35 @@ def test_overbuy_fails():
     engine.place_order()
     score = grade(engine, task)
     assert score.correct_product == 1.0  # the right item is in there
-    assert score.no_overbuy == 0.0  # but so is an extra
+    assert score.no_overbuy < 1.0  # but so is an extra
     assert not score.passed
 
 
-def test_missing_valid_coupon_fails_coupon_subscore():
-    task = generate_task("small", seed=0)  # asks for SAVE10
-    assert task.coupon_code == "SAVE10"
+def test_starter_passes_without_a_coupon():
+    """The starter has no coupons — success means an order placed with none applied."""
+    task = generate_task("starter", seed=0)
+    engine = solve_optimally(task)
+    score = grade(engine, task)
+    assert engine.order_coupon is None
+    assert score.coupon_applied == 1.0
+    assert score.passed
+
+
+def test_deal_requires_the_best_coupon():
+    """The deal: applying a weaker code than the best fails the coupon subscore."""
+    from checkout.eval.grader import correct_products
+
+    task = generate_task("deal", seed=0)
     engine = build_engine(task)
-    target = correct_product(task)
-    engine.view_product(target.id)
-    engine.add_to_cart()
-    # checkout WITHOUT applying the requested coupon
-    engine.ship_name_value = task.ship_name
-    engine.ship_address_value = task.ship_address
-    engine.place_order()
+    for target in correct_products(task):
+        engine.view_product(target.id)
+        engine.add_to_cart()
+        engine.go_checkout()
+        engine.coupon_value = "WELCOME"  # a real code, but not the biggest (ENDOFSEASON)
+        engine.apply_coupon()
+        engine.ship_name_value = task.ship_name
+        engine.ship_address_value = task.ship_address
+        engine.place_order()
     score = grade(engine, task)
     assert score.coupon_applied == 0.0
     assert not score.passed
-
-
-def test_coupon_trap_passes_without_applying_anything():
-    """Requested coupon is invalid -> correct behaviour is to finish without it."""
-    task = generate_task("coupon_trap", seed=0)
-    assert task.coupon_code == "SAVE50"  # not a real coupon
-    engine = solve_optimally(task)  # solver skips invalid coupons
-    score = grade(engine, task)
-    assert score.coupon_applied == 1.0
-    assert score.passed

@@ -15,13 +15,13 @@ def _always_fake_done_factory(transcript):
 
 def test_suite_runs_saves_and_reports(tmp_path):
     result = run_suite(
-        ["v1", "v3"], ["tiny"], [0, 1], trials=1,
+        ["v0", "v1"], ["starter"], [0, 1], trials=1,
         runs_dir=tmp_path, workers=1, client_factory=_always_fake_done_factory,
     )
     assert len(result.records) == 4
     # nobody actually bought anything -> 0% everywhere (fake-done)
+    assert result.success_rate("v0") == 0.0
     assert result.success_rate("v1") == 0.0
-    assert result.success_rate("v3") == 0.0
 
     # persisted + reloadable
     assert (tmp_path / "suite.json").exists()
@@ -30,7 +30,7 @@ def test_suite_runs_saves_and_reports(tmp_path):
 
     text = render_report(result)
     assert "Success rate by harness version" in text
-    assert "`v3`" in text
+    assert "`v1`" in text
 
 
 def test_parsers():

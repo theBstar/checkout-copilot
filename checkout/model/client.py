@@ -1,11 +1,12 @@
-"""Thin wrapper around the Anthropic SDK.
+"""Thin wrapper around the OpenAI SDK (called directly, api.openai.com).
 
-The model is held constant (Haiku) and temperature pinned to 0 — the *only* thing
-that changes between chapters is the harness, never the model. The client also
-tallies token usage and streams every request/response into the transcript.
+`create(system, messages, tools)` keeps a uniform signature so every harness chapter
+calls the model the same way. Messages and tools are in OpenAI chat-completions format:
+- messages: a list of {role: user|assistant|tool, ...} dicts (system is prepended here),
+- tools: OpenAI function schemas, or None (v0 sends no tools — that's the whole point).
 
-A duck-typed client (same `.create(...)` signature) can be swapped in for tests,
-so we can exercise the agent loops without spending tokens.
+A duck-typed client (same `.create(...)` signature) is swapped in for tests, so the
+agent loops run without spending tokens.
 """
 
 from __future__ import annotations
@@ -26,16 +27,16 @@ class ModelClient:
         transcript: Transcript | None = None,
         max_retries: int = 4,
     ):
-        # imported lazily so unit tests (and FakeClient users) need no anthropic install
-        import anthropic
+        # imported lazily so unit tests (and FakeClient users) need no openai install
+        import openai
 
         self.model = model
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.transcript = transcript or Transcript.disabled()
         self.max_retries = max_retries
-        self._anthropic = anthropic
-        self._client = anthropic.Anthropic()
+        self._openai = openai
+        self._client = openai.OpenAI()  # reads OPENAI_API_KEY
         self.input_tokens = 0
         self.output_tokens = 0
         self.calls = 0
@@ -47,12 +48,12 @@ class ModelClient:
         messages: list[dict],
         tools: list[dict] | None = None,
     ) -> Any:
+        full_messages = [{"role": "system", "content": system}, *messages]
         kwargs: dict[str, Any] = dict(
             model=self.model,
             max_tokens=self.max_tokens,
             temperature=self.temperature,
-            system=system,
-            messages=messages,
+            messages=full_messages,
         )
         if tools:
             kwargs["tools"] = tools
@@ -62,13 +63,14 @@ class ModelClient:
         resp = self._with_retries(kwargs)
 
         self.calls += 1
-        self.input_tokens += resp.usage.input_tokens
-        self.output_tokens += resp.usage.output_tokens
+        usage = resp.usage
+        self.input_tokens += getattr(usage, "prompt_tokens", 0) or 0
+        self.output_tokens += getattr(usage, "completion_tokens", 0) or 0
         self.transcript.log(
             "response",
-            stop_reason=resp.stop_reason,
-            content=[b.model_dump() for b in resp.content],
-            usage={"in": resp.usage.input_tokens, "out": resp.usage.output_tokens},
+            finish_reason=resp.choices[0].finish_reason,
+            message=resp.choices[0].message.model_dump(),
+            usage={"in": self.input_tokens, "out": self.output_tokens},
         )
         return resp
 
@@ -76,11 +78,11 @@ class ModelClient:
         last_exc: Exception | None = None
         for attempt in range(self.max_retries):
             try:
-                return self._client.messages.create(**kwargs)
+                return self._client.chat.completions.create(**kwargs)
             except (
-                self._anthropic.RateLimitError,
-                self._anthropic.APIConnectionError,
-                self._anthropic.InternalServerError,
+                self._openai.RateLimitError,
+                self._openai.APIConnectionError,
+                self._openai.InternalServerError,
             ) as exc:
                 last_exc = exc
                 sleep = 2**attempt

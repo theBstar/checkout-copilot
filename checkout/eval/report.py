@@ -5,12 +5,22 @@ from __future__ import annotations
 from .schema import SuiteResult
 
 CHAPTER_TITLES = {
-    "v0": "naive text loop",
-    "v1": "structured tool-calling",
-    "v2": "grounded observations",
-    "v3": "verification loop",
-    "v4": "constraint ledger",
-    "v5": "approval + sandbox",
+    "demo": "demo — order one red t-shirt",
+    "v0": "agent (loop + tools + context)",
+    "v1": "+ harness (owns environment)",
+    "v2": "+ guardrails ($20 approval)",
+    "v3": "+ verification",
+    "v4": "+ learning (memory)",
+}
+
+# One beginner-friendly sentence per version, shown under the toolbar in the UI.
+CHAPTER_DESCRIPTIONS = {
+    "demo": "The simplest possible task: a working agent buys a single red t-shirt. Proof the loop, the tools, and checkout all work — before we make the task harder.",
+    "v0": "The same agent on the real task — buy two items as two orders and find the best of three hidden discount codes. It works, but with no safety net it can grab a so-so coupon or overbuy.",
+    "v1": "Wraps the loop in a harness that owns the environment: it sets up, runs, and always cleans up — and it's where store rules live (here: one item per checkout).",
+    "v2": "Adds guardrails the model can't bypass — including a human Order/Cancel approval on every order over $20. You'll be asked once per checkout.",
+    "v3": "Checks the agent's work before trusting it: both items bought, no duplicates, and the biggest discount applied — nudging it along, but bounded so it never gets stuck.",
+    "v4": "Learning: the moment the agent discovers a code's % at checkout, the harness saves it and feeds it back next run — so it stops re-testing codes and gets faster over time.",
 }
 
 

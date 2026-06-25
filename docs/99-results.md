@@ -1,23 +1,31 @@
 # Results
 
-> This file is **auto-generated**. Run the eval, then regenerate it:
+> Auto-generated. Run the eval, then regenerate:
 >
 > ```bash
-> make eval                 # full matrix v0..v5 × scenarios × seeds × trials
-> make report               # writes this file from .runs/suite.json
+> make eval           # the matrix v0..v4 × scenarios × seeds × trials
+> make report         # writes this file from .runs/suite.json
 > ```
 
-Until you run the eval against your own `ANTHROPIC_API_KEY`, the numbers below are
-not yet filled in. The shape we expect (same weak model throughout):
+## What to expect
 
-| Version | Capability added | Expected |
+This isn't a "0% → 95%" story — it's the **anatomy of a harness.** v0 is already a working
+agent that completes the two checkouts. What the later chapters add is *quality and control*
+the bare loop can't deliver on the deal task:
+
+| Version | Component | What it adds |
 |---|---|---|
-| `v0` | naive text loop | floor (mostly fake-done) |
-| `v1` | structured tool-calling | up — actions execute |
-| `v2` | grounded observations | up — reacts to reality |
-| `v3` | **verification loop** | **big jump — fake-done dies** |
-| `v4` | constraint ledger + compaction | rescues large/cluttered tasks |
-| `v5` | approval + sandbox | holds steady — safety is free |
+| `v0` | agent | completes the purchase, but may pick a so-so coupon or overbuy |
+| `v1` | + harness (owns env) | ~same outcome — the value is structural (lifecycle, the express-checkout rule) |
+| `v2` | + guardrails ($20 approval) | **control**: a human approves each checkout; safety on 100% of runs |
+| `v3` | + verification | finds the **best** code (ENDOFSEASON), buys exactly two items, no overbuy — reliably "passed" |
+| `v4` | + learning (memory) | **remembers** the best code — discovers once, reuses within the run and across runs |
 
-The point isn't the exact percentages — it's the **slope**. The model never changed.
-Every gain is harness engineering.
+The headline metric is **`passed`**: both right items, each in its own order, each on the best
+discount, penny-correct total. The jump that matters is **v2 → v3** — verification is what
+turns "bought something" into "bought the cheapest thing the right way" on a task where the
+best discount is hidden and must be discovered.
+
+The point of the eval is honesty about that gap; the point of the **demo**
+(`docker compose up`) is the things a number can't capture — the per-checkout Order/Cancel gate
+(v2) and the coupon lesson that compounds across runs (v4). Go run those.

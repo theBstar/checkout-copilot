@@ -1,5 +1,10 @@
+# `ui` is the only long-running service, so a bare `docker compose up` starts just it.
+# `cli` and `test` are one-shot helpers gated behind the "tools" profile — they're not
+# started by `up`, but `docker compose run cli/test ...` still works (run names them
+# explicitly, which activates the profile for that invocation).
 services:
   cli:
+    profiles: ["tools"]
     build: .
     image: checkout-copilot
     env_file:
@@ -15,9 +20,32 @@ services:
     # `docker compose run --rm cli <args>` -> python cli.py <args>
 
   test:
+    profiles: ["tools"]
     build: .
     image: checkout-copilot
     entrypoint: ["python", "-m", "pytest"]
     volumes:
       - ./checkout:/app/checkout
       - ./tests:/app/tests
+
+  ui:
+    build: .
+    image: checkout-copilot
+    # --reload so edits to a chapter / the UI show up live (source is bind-mounted below)
+    entrypoint: ["uvicorn", "ui.server:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/checkout", "--reload-dir", "/app/ui"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # difficulty knobs pass through from the host shell if set (else use defaults)
+      - CHECKOUT_MODEL
+      - CHECKOUT_MAX_TOKENS
+      - CHECKOUT_TEMPERATURE
+      - OPENAI_API_KEY
+    ports:
+      - "8090:8000"   # host 8090 -> container 8000 (8000 is taken by another process)
+    volumes:
+      # live-mount source so edits to a chapter show up in the UI immediately
+      - ./checkout:/app/checkout
+      - ./ui:/app/ui
+      - ./.runs:/app/.runs

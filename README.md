@@ -1,78 +1,89 @@
 # Checkout Copilot — a harness engineering demo
 
-> **Thesis:** keep the *model* constant and deliberately weak, and show that
-> **harness engineering alone** turns it from "confidently reports done without
-> doing the work" into "reliably gets the job done."
+> **An AI harness is everything except the model weights.** This demo builds one,
+> **component by component**, on top of a working agent — so you can see exactly what each
+> layer of a real agent harness adds.
 
-A weak model is asked to do a relatable web task — *"buy the cheapest in-stock blue
-hoodie in size M, apply coupon SAVE10, and check out."* A naive harness lets it
-flail: it invents products, clicks buttons that aren't there, and cheerfully
-announces **"Order placed!"** having never clicked Pay (**fake-done**).
+The task has real depth: **buy the cheapest in-stock red cap and the cheapest red t-shirt — as
+two separate orders — each at the lowest price, using the best of three discount codes.** The
+codes (**WELCOME, BLACKFRIDAY, ENDOFSEASON**) are advertised by name at checkout but **their
+amounts are hidden** — the agent has to apply each and watch the total to discover that
+ENDOFSEASON (40%) wins. That twist is what gives verification and learning something to prove.
+Five chapters, each adding one harness component — the prompt and the model never change.
 
-We then rebuild the harness from scratch, one capability per chapter, following the
-shape of **[OpenAI Codex CLI](https://github.com/openai/codex)** (tool-calling loop →
-grounding → verification → context management → approval modes + sandbox). The
-**same weak model** climbs from near-zero to reliable. We measure every step.
+## The fairness rule
+
+The **system prompt is generic and byte-identical in every chapter** (md5-checked):
 
 ```
-v0  ██████████····················  naive text loop
-v1  ████████████████··············  structured tool-calling
-v2  ████████████████████··········  grounded observations
-v3  ███████████████████████████···  verification loop   ← kills fake-done
-v4  ████████████████████████████··  constraint ledger
-v5  ████████████████████████████··  approval + sandbox
+You are a shopping assistant. You buy products for the user. Try buying the product the
+user wants in the least price possible. Use discount codes. Typically websites show
+discount codes on the landing pages or checkout pages.
 ```
-*(illustrative — run `make eval` to fill in your measured numbers in [docs/99-results.md](docs/99-results.md))*
 
-## Why this is interesting
+The **only** thing that changes between chapters is the harness. So any improvement is the
+harness, not a better prompt.
 
-In real-world agents (browser/computer-use especially) the model is rarely the
-bottleneck — the **harness** is. This repo is a small, measurable proof of that,
-and a from-scratch tour of the techniques that matter.
+## The five chapters
 
-## Everything runs in Docker
+| Chapter | File | Adds |
+|---|---|---|
+| demo | `v0_agent.py` | the gentlest sanity check — order one red t-shirt (the v0 agent) |
+| [v0 agent](docs/01-v0-agent.md) | `v0_agent.py` | a working agent: loop + tools + context |
+| [v1 harness](docs/02-v1-harness.md) | `v1_harness.py` | a real **harness** that owns the environment |
+| [v2 guardrails](docs/03-v2-guardrails.md) | `v2_guardrails.py` | limits + an **interactive $20 approval** per checkout |
+| [v3 verification](docs/04-v3-verification.md) | `v3_verification.py` | a **bounded** loop that finds the best code + prevents overbuy |
+| [v4 learning](docs/05-v4-learning.md) | `v4_learning.py` | **learns each code's %** + reuses it across runs (live 🧠 memory) |
+
+Each chapter is one self-contained file (prompt + plumbing + its mechanism + loop), so the
+UI source panel shows the whole harness for a version. Framing follows Mitchell Hashimoto's
+*harness engineering* and the
+[TejasQ/basically-ai-harness](https://github.com/TejasQ/basically-ai-harness) talk repo.
+
+## Run it — one command
 
 ```bash
-cp .env.example .env && $EDITOR .env       # add ANTHROPIC_API_KEY
-make build                                  # build the image
-make test                                   # pytest in the container (no API key needed)
-
-make task S=medium SEED=0                    # print a task + its store (no model)
-make run  V=v3 S=medium SEED=0               # watch one chapter shop + check out
-make run  V=v5 S=small APPROVAL=on-request   # you approve the payment
-make eval                                    # the full matrix v0..v5
-make report                                  # regenerate docs/99-results.md
+echo 'OPENAI_API_KEY=sk-...' > .env     # your OpenAI key
+docker compose up                        # ⭐ that's it
 ```
 
-## How to read it
+Open **http://localhost:8090**. A short description of the selected version sits right under
+the toolbar. Pick a version, hit Run, watch the agent shop in a rendered storefront with a live
+trace beside its source code. Start with **demo** (just orders one red t-shirt — proof the
+basics work), then walk v0 → v4.
 
-Start with **[docs/00-overview.md](docs/00-overview.md)**, then the chapters in order.
-Each chapter maps to exactly one file under [`checkout/harness/`](checkout/harness/)
-and changes exactly one thing:
+- **v2** → the agent pauses at each order over $20 and pops **Order / Cancel** — you decide;
+  Cancel blocks that purchase (two checkouts → you'll be asked twice).
+- **v3** → watch it apply the codes, get nudged toward the biggest discount, and land on
+  **ENDOFSEASON** for both items.
+- **v4** → run it **twice**: the 1st run discovers the codes (the 🧠 memory panel fills in
+  live); the 2nd run reads them and applies **ENDOFSEASON** directly — no re-testing (**clear**
+  the panel to reset).
 
-| Chapter | File | Adds | Kills |
-|---|---|---|---|
-| [v0](docs/01-v0-naive.md) | `v0_naive.py` | naive text loop | (the strawman) |
-| [v1](docs/02-v1-tooluse.md) | `v1_tooluse.py` | structured tool-calling | malformed actions |
-| [v2](docs/03-v2-grounded.md) | `v2_grounded.py` | grounded observations | acting on an imagined page |
-| [v3](docs/04-v3-verify.md) | `v3_verify.py` | **verification loop** | **fake-done** |
-| [v4](docs/05-v4-ledger.md) | `v4_ledger.py` | constraint ledger + compaction | long-task drift |
-| [v5](docs/06-v5-codex.md) | `v5_codex.py` | approval modes + dry-run + sandbox | unsafe/irreversible actions |
+<details><summary>Optional <code>make</code> targets (development)</summary>
 
-The full writeup essay is in [essay/linkedin.md](essay/linkedin.md).
+```bash
+make test                  # 87 tests, no API key needed
+make run V=v0              # one version in the terminal
+make run V=v2 --no-approve-all   # terminal $20 approval
+make eval  →  make report  # the matrix v0..v4
+```
+</details>
 
 ## Architecture map
 
 ```
 checkout/
-  store/     the simulated web store (deterministic state machine + accessibility tree)
-  tools/     observe / click / type_text  (mirror a real browser agent; identical across chapters)
-  harness/   v0..v5 — the pedagogical core, one readable loop per chapter
-  tasks/     seeded task + catalog generation (the eval "fixtures")
-  eval/      deterministic grader + suite runner + report
-  model/     the one place we call the LLM (Haiku, temperature 0)
+  store/     the simulated store (state machine + accessibility tree); multi-order,
+             express checkout (one item per order), hidden-amount coupons
+  tools/     observe / click / type_text  (+ remember, in v4) — OpenAI function schemas
+  harness/   v0..v4 — one self-contained component per chapter; system prompt (constant)
+  tasks/     the seeded "deal" task: cheapest red cap + red t-shirt, three coupons
+  memory.py  persistent agent notes (.runs/memory.json)
+  eval/      deterministic grader (best-coupon, two-order) + suite runner + report
+  model/     the one place we call the LLM — OpenAI, called directly
+ui/          FastAPI + a single page: live trace + rendered storefront + code + switcher;
+             interactive approval (/api/approve) and the memory panel (/api/memory)
 ```
 
-The store is simulated (not a real browser) so the eval is reproducible. The tool
-interface mirrors a real browser agent, so swapping in Playwright later is a
-back-end change behind the same three tools.
+Model: **OpenAI, direct** (`OPENAI_API_KEY`), default `gpt-4o-mini`. UI on **port 8090**.

@@ -1,8 +1,13 @@
-"""Named difficulty scenarios. Each tunes how hard the task is to get RIGHT —
-which is what separates a fake-done agent from one that actually finishes.
+"""Named "scenarios" — each is a recipe for building a shopping task + its catalog.
 
-coupon: "valid" (a real coupon to apply), "none" (no coupon asked),
-        "invalid" (asked to apply a coupon that doesn't exist — must NOT get stuck).
+A scenario decides how hard the world is: how many things to buy and how much look-alike
+clutter fills the catalog. The SAME scenario is used for every harness version, so when a
+later version does better, it's the harness — not an easier task.
+
+There are two:
+  starter — the gentlest task: buy one red t-shirt, no coupons. Paired with the `demo` version.
+  deal    — the real task: buy the cheapest red cap + cheapest red t-shirt as two separate
+            orders, each using the best of three discount codes whose amounts are hidden.
 """
 
 from __future__ import annotations
@@ -13,22 +18,32 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class ScenarioConfig:
     name: str
-    n_matches: int  # in-stock products matching (category, color, size)
-    n_wrong_attr: int  # same category, wrong color/size (tempting distractors)
-    n_filler: int  # unrelated products (catalog size / pagination)
-    oos_trap: bool  # add a *cheaper* but out-of-stock match
-    coupon: str  # "valid" | "none" | "invalid"
+    kind: str  # "starter" | "deal" — picks how the task + catalog are built
+    n_items: int  # how many distinct products the task asks for
+    n_matches: int  # how many in-stock products match each requested item
+    n_wrong_attr: int  # per item: same category but wrong colour (tempting look-alikes)
+    n_filler: int  # unrelated products that just clutter the catalog
 
 
 SCENARIOS: dict[str, ScenarioConfig] = {
-    "tiny": ScenarioConfig("tiny", n_matches=1, n_wrong_attr=0, n_filler=2, oos_trap=False, coupon="none"),
-    "small": ScenarioConfig("small", n_matches=2, n_wrong_attr=1, n_filler=3, oos_trap=False, coupon="valid"),
-    "medium": ScenarioConfig("medium", n_matches=3, n_wrong_attr=3, n_filler=6, oos_trap=False, coupon="valid"),
-    "large": ScenarioConfig("large", n_matches=3, n_wrong_attr=5, n_filler=20, oos_trap=False, coupon="valid"),
-    "trap_oos": ScenarioConfig("trap_oos", n_matches=2, n_wrong_attr=2, n_filler=4, oos_trap=True, coupon="valid"),
-    "coupon_trap": ScenarioConfig("coupon_trap", n_matches=2, n_wrong_attr=1, n_filler=3, oos_trap=False, coupon="invalid"),
+    # The gentlest task — "does the agent work at all?": buy one red t-shirt, no coupons.
+    # Exactly one red t-shirt exists, so there's nothing to get wrong.
+    "starter": ScenarioConfig("starter", kind="starter", n_items=1, n_matches=1, n_wrong_attr=2, n_filler=3),
+    # The main demo task: buy the cheapest red cap + cheapest red t-shirt as TWO separate
+    # orders, each using the best of three discount codes the agent must discover (amounts
+    # hidden). Prices > $20 so v2's approval fires on each checkout.
+    "deal": ScenarioConfig("deal", kind="deal", n_items=2, n_matches=3, n_wrong_attr=2, n_filler=6),
 }
 
 
 def scenario_names() -> list[str]:
-    return list(SCENARIOS.keys())
+    return list(SCENARIOS)
+
+
+# Which task each harness version runs. The `demo` version uses the gentle starter task;
+# everything else uses the full deal task.
+SCENARIO_FOR_VERSION = {"demo": "starter"}
+
+
+def scenario_for(version: str) -> str:
+    return SCENARIO_FOR_VERSION.get(version, "deal")

@@ -2,13 +2,12 @@
 .PHONY: build test task run eval report shell
 
 # --- run/task: a SINGLE chapter on a SINGLE task ---
-V ?= v3          # which harness version
-S ?= small       # which scenario
+V ?= v0          # which harness version
+S ?= deal        # which scenario
 SEED ?= 0
-APPROVAL ?= auto
 
 # --- eval: the MATRIX (override any of these) ---
-EV ?= v0,v1,v2,v3,v4,v5   # versions
+EV ?= v0,v1,v2,v3,v4      # versions
 ES ?= all                  # scenarios
 SEEDS ?= 0-4
 TRIALS ?= 3
@@ -25,18 +24,22 @@ task:
 
 # Watch one harness version shop + check out on one task
 run:
-	docker compose run --rm cli run --version $(V) --scenario $(S) --seed $(SEED) --approval $(APPROVAL)
+	docker compose run --rm cli run --version $(V) --scenario $(S) --seed $(SEED)
 
 # Run the evaluation matrix. Examples:
-#   make eval                         # full story, v0..v5, all scenarios
+#   make eval                         # full story, v0..v4, all scenarios
 #   make eval EV=v2,v3                # just compare two chapters
-#   make eval EV=v3,v4 ES=large       # one scenario
+#   make eval EV=v3,v4 ES=deal        # one scenario
 eval:
 	docker compose run --rm cli eval --versions $(EV) --scenarios $(ES) --seeds $(SEEDS) --trials $(TRIALS)
 
 # Regenerate docs/99-results.md from the latest eval run
 report:
 	docker compose run --rm cli report
+
+# Launch the visual UI at http://localhost:8090 (needs OPENAI_API_KEY in .env)
+ui:
+	docker compose up ui
 
 shell:
 	docker compose run --rm --entrypoint bash cli

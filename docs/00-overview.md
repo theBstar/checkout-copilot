@@ -1,62 +1,65 @@
-# 00 — Overview: what is a harness, and why does it decide success?
+# 00 — Overview: the anatomy of an agent harness
 
-A language model is not an agent. By itself it produces text. The **harness** is
-everything around it that turns text into reliable action:
+A language model is not an agent. The **harness** is everything around the weights — the
+loop, the tools, the context you feed it, the guardrails, the verification, the memory —
+that turns a model into something you can trust to do real work. *"An AI harness is
+everything except the model weights."*
 
-- the **loop** that calls the model, runs its tool calls, and feeds results back,
-- the **tools** and how their results are presented (the agent's senses),
-- **grounding** — making the model react to what actually happened,
-- **verification** — checking the world before believing the model's "done,"
-- **context management** — keeping the goal sharp over long tasks,
-- the **safety envelope** — approval and sandboxing around irreversible actions.
+This demo builds one **component by component**, on top of a *working* agent, on a task with
+enough depth that each layer has real work to do:
 
-The popular framing is "the model is the product." In practice, especially for
-web/computer-use agents, **the harness is where reliability is won or lost.** This
-demo makes that claim measurable.
+> **Buy the cheapest in-stock red cap and the cheapest in-stock red t-shirt — as two separate
+> orders — each at the lowest price, using the best of three discount codes.**
 
-## The experiment
+The catch: the three codes (**WELCOME, BLACKFRIDAY, ENDOFSEASON**) are advertised by name at
+checkout, but **their amounts are hidden.** The agent doesn't know ENDOFSEASON is the biggest
+(40%) — it has to *apply each and watch the total drop* to find out. That single twist turns a
+shopping errand into a real optimization, and it's what gives verification and learning
+something to prove.
 
-- **One task, many times.** Buy the cheapest in-stock product matching a few
-  constraints, optionally apply a coupon, and actually check out.
-- **One model, held constant and weak.** Anthropic's smallest tier (`claude-haiku-4-5`),
-  `temperature=0`. We never change the model. We never change the tools' powers.
-- **The harness is the only variable.** Six versions, each adding one capability.
-- **A deterministic grader** scores each outcome, with one hard gate: *did an order
-  actually get placed?* No amount of confident prose earns points if the cart was
-  never paid.
+## The fairness rule
 
-## The failure that motivates everything: fake-done
+The **system prompt is generic and byte-identical in every chapter** (md5-checked):
 
-The weak model, in a naive harness, repeatedly does this:
+```
+You are a shopping assistant. You buy products for the user. Try buying the product the
+user wants in the least price possible. Use discount codes. Typically websites show
+discount codes on the landing pages or checkout pages.
+```
 
-> "I've found the perfect hoodie and placed your order. Order confirmed! 🎉"
+The task is stated as a plain request. **The only thing that changes between chapters is the
+harness.** So any improvement you see is the harness, not a better prompt.
 
-…having clicked nothing. This is **fake-done**: the model reports success it didn't
-achieve. It's not a model that's lying so much as a harness that never checked. The
-headline chapter ([v3](04-v3-verify.md)) fixes it with a verification loop — and the
-success rate jumps.
+## The five chapters
 
-## The store (so the eval is honest)
+1. [v0 — agent](01-v0-agent.md): a working agent — prompt + tools + loop + context. It shops
+   and checks out, but with no verification it can grab a so-so coupon or overbuy.
+2. [v1 — harness](02-v1-harness.md): the same agent, wrapped in a real **harness** that *owns
+   the environment* (setup → run → guaranteed teardown).
+3. [v2 — guardrails](03-v2-guardrails.md): deterministic limits the model can't bypass —
+   including a **spend gate**: every order over **$20 needs human review** (the UI pops
+   **Order / Cancel** per checkout and the agent waits for you).
+4. [v3 — verification](04-v3-verification.md): a **bounded** loop that checks the work — both
+   items bought, no duplicates, and *"a bigger discount may be available, try the other
+   codes"* — nudging the agent onto **ENDOFSEASON** without ever thrashing.
+5. [v4 — learning](05-v4-learning.md): a `remember` tool + memory that **persists across
+   runs** — the agent discovers ENDOFSEASON is best once, writes it down, and applies it
+   straight away next time.
 
-The agent shops in a **simulated store**: a deterministic state machine that renders
-an *accessibility tree* (a list of elements with ids) and accepts three tools —
-`observe`, `click`, `type_text`. This mirrors how a real browser agent works, but it
-is fully reproducible, so the only nondeterminism in the whole experiment is the
-model's own sampling (which we pin with `temperature=0` and average over trials).
+The three classic core components — **context (v0), guardrails (v2), verification (v3)** —
+plus the two that make it production-shaped: **environment ownership (v1)** and **learning
+(v4)**. Framing follows Mitchell Hashimoto's *harness engineering* and the
+[TejasQ/basically-ai-harness](https://github.com/TejasQ/basically-ai-harness) talk repo:
+*"whenever an agent makes a mistake, you engineer the environment so it won't make that
+mistake again."*
 
-Each task is generated from a `(scenario, seed)` pair and comes with distractors and
-traps: cheaper items in the wrong size, a cheaper-but-out-of-stock "trap," an invalid
-coupon you must not get stuck on. See `make task S=medium SEED=0`.
+## How to read it
 
-## Reading order
+Run it: `docker compose up` → **http://localhost:8090**. A one-line description of each version
+sits under the toolbar. Start with the **demo** version (the simplest task — just order one red
+t-shirt — to see the bare agent work), then pick v0 → v4, hit Run, and watch the agent shop in a
+rendered storefront with a live trace beside its source. Try **v2** (you'll approve each
+checkout) and **v4** (run it twice — the 2nd run reads the coupon lesson the 1st one wrote).
+Model: OpenAI, default `gpt-4o-mini`.
 
-1. [v0 — naive text loop](01-v0-naive.md)
-2. [v1 — structured tool-calling](02-v1-tooluse.md)
-3. [v2 — grounded observations](03-v2-grounded.md)
-4. [v3 — verification loop](04-v3-verify.md) ← the headline
-5. [v4 — constraint ledger + compaction](05-v4-ledger.md)
-6. [v5 — approval modes + dry-run + sandbox](06-v5-codex.md)
-7. [Results](99-results.md)
-
-Each chapter: the failure mode, the one change (with the code), and how to reproduce
-the numbers yourself.
+Then the chapters in order, and the [essay](../essay/linkedin.md) for the argument.

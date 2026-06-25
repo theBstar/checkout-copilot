@@ -2,27 +2,33 @@
 
 from __future__ import annotations
 
-from checkout.eval.grader import correct_product
+from checkout.eval.grader import correct_products, expected_coupon
 from checkout.store.engine import StoreEngine
 from checkout.tasks.generate import Task, build_engine
 
 
 def solve_optimally(task: Task) -> StoreEngine:
-    """Drive the engine to the perfect outcome via its transition methods."""
+    """Drive the engine to the perfect outcome: buy every requested item at its cheapest match
+    with the best discount code. In "best" mode each item is its own order (two checkouts)."""
     engine = build_engine(task)
-    target = correct_product(task)
+    code = expected_coupon(task)
 
-    engine.view_product(target.id)
-    engine.add_to_cart()
-    engine.go_cart()
+    def buy(targets) -> None:
+        for t in targets:
+            engine.view_product(t.id)
+            engine.add_to_cart()
+        engine.go_checkout()
+        if code:
+            engine.coupon_value = code
+            engine.apply_coupon()
+        engine.ship_name_value = task.ship_name
+        engine.ship_address_value = task.ship_address
+        engine.place_order()
 
-    valid_codes = {c.code for c in task.coupons}
-    if task.coupon_code in valid_codes:
-        engine.coupon_value = task.coupon_code
-        engine.apply_coupon()
-
-    engine.go_checkout()
-    engine.ship_name_value = task.ship_name
-    engine.ship_address_value = task.ship_address
-    engine.place_order()
+    targets = correct_products(task)
+    if task.coupon_mode == "best":
+        for t in targets:
+            buy([t])  # one order per item — two separate checkouts
+    else:
+        buy(targets)
     return engine

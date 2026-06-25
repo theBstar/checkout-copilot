@@ -1,10 +1,16 @@
-"""StoreEngine — the deterministic state machine the agent shops in.
+"""StoreEngine — the pretend store the agent shops in.
 
-Holds the catalog + all mutable state (which page we're on, cart, coupon, shipping,
-and the order). The single ground-truth signal that an order *really happened* is
-`order_id`: it is assigned only when a valid order is placed, and it freezes a
-snapshot of exactly what was bought. That snapshot is what the grader trusts —
-it is impossible to fake-done past it.
+Think of this as a tiny fake e-commerce site with no real browser: it just tracks state in
+memory — which page we're on, what's in the cart, which coupon is applied, the shipping info,
+and every order placed. It's *deterministic*: the same inputs always produce the same store,
+so runs are reproducible.
+
+The one source of truth that an order REALLY happened is the `orders` list. We only add to it
+when a valid order is placed, and each entry is a frozen snapshot of exactly what was bought
+(items + coupon + total). The grader trusts only this list — so an agent can't claim "all
+done!" without actually having checked out. A session can place several orders (the deal task
+buys each item in its own checkout); placing one empties the cart, so the same cart can't be
+paid for twice.
 """
 
 from __future__ import annotations
@@ -12,6 +18,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .catalog import Coupon, Product
+
+
+@dataclass(frozen=True)
+class Order:
+    """A frozen snapshot of one completed checkout."""
+    order_id: str
+    items: tuple[str, ...]
+    coupon: str | None
+    total: float
 
 
 @dataclass
@@ -30,15 +45,15 @@ class StoreEngine:
     ship_name_value: str = ""
     ship_address_value: str = ""
 
+    # express checkout: one item per order (the deal buys each item in its own checkout)
+    single_item_checkout: bool = False
+
     # --- cart / order state ---
     cart: list[str] = field(default_factory=list)
     applied_coupon: str | None = None
 
-    # --- the frozen order (set once, never mutated after) ---
-    order_id: str | None = None
-    order_items: list[str] = field(default_factory=list)
-    order_coupon: str | None = None
-    order_total: float | None = None
+    # --- frozen orders (appended once each, never mutated after) ---
+    orders: list[Order] = field(default_factory=list)
 
     _order_counter: int = 0
 
@@ -55,7 +70,28 @@ class StoreEngine:
     # ---- derived views ----
     @property
     def payment_submitted(self) -> bool:
-        return self.order_id is not None
+        return bool(self.orders)
+
+    @property
+    def last_order(self) -> Order | None:
+        return self.orders[-1] if self.orders else None
+
+    # back-compat single-order accessors (aggregate across all placed orders)
+    @property
+    def order_id(self) -> str | None:
+        return self.orders[-1].order_id if self.orders else None
+
+    @property
+    def order_items(self) -> list[str]:
+        return [pid for o in self.orders for pid in o.items]
+
+    @property
+    def order_coupon(self) -> str | None:
+        return self.orders[-1].coupon if self.orders else None
+
+    @property
+    def order_total(self) -> float | None:
+        return round(sum(o.total for o in self.orders), 2) if self.orders else None
 
     def search_results(self) -> list[Product]:
         """Products matching the current query (substring over title/category/color)."""
@@ -117,11 +153,18 @@ class StoreEngine:
         self.page = "checkout"
 
     def place_order(self) -> None:
-        """Freeze the order. The validity gate lives in actions.py; by the time we
-        get here the cart is non-empty and shipping is filled."""
+        """Freeze one order and append it. The validity gate lives in actions.py; by the
+        time we get here the cart is non-empty and shipping is filled. Placing empties the
+        cart and clears the coupon, so the next checkout starts clean (and the same cart
+        can't be paid for twice)."""
         self._order_counter += 1
-        self.order_id = f"ORD-{1000 + self._order_counter}"
-        self.order_items = list(self.cart)
-        self.order_coupon = self.applied_coupon
-        self.order_total = self.total()
+        self.orders.append(Order(
+            order_id=f"ORD-{1000 + self._order_counter}",
+            items=tuple(self.cart),
+            coupon=self.applied_coupon,
+            total=self.total(),
+        ))
+        self.cart = []
+        self.applied_coupon = None
+        self.coupon_value = ""
         self.page = "confirmation"

@@ -51,16 +51,18 @@ def render_scratchpad(task, engine) -> str:
     codes IT has saved with remember(), and a checklist of items with their current status. The
     codes come straight from what the agent wrote; the item status is read live from the store,
     so it's always up to date."""
-    codes = load_memory()
-    lines = ["Following are the discount codes with discount percentage:"]
-    lines += [f" - {c}" for c in codes] if codes else \
-             [" - (none saved yet — discover them at checkout and remember() each one)"]
-
-    lines += ["", "Items to be ordered (keep going until every one says ORDERED):"]
+    # the task first (this is what fills the blank memory to begin with) ...
+    lines = ["Items to be ordered (keep going until every one says ORDERED):"]
     bought = ordered_pids(engine)
     for spec in task.items:
         ordered = any(spec.matches(engine.catalog[b]) for b in bought)
         lines.append(f" - {spec.text()} - {'ORDERED' if ordered else 'not ordered yet'}")
+
+    # ... then the discount codes the agent appends as it discovers them
+    codes = load_memory()
+    lines += ["", "Discount codes with discount percentage:"]
+    lines += [f" - {c}" for c in codes] if codes else \
+             [" - (none yet — discover them at checkout and remember() each one)"]
     return "\n".join(lines)
 
 
@@ -70,9 +72,11 @@ def scratchpad_message(task, engine) -> dict:
     return {"role": "user", "content": (
         "YOUR MEMORY (kept up to date for you — use it):\n\n"
         + render_scratchpad(task, engine) +
-        "\n\nWhen you discover what a code takes off, call remember('CODE = X% off') so it's "
-        "saved here for next time. Apply the biggest discount directly — don't re-test the "
-        "smaller ones. Buy each item still marked 'not ordered yet', one order per item.")}
+        "\n\nThe checkout page lists the available code names. If a code there is already in your "
+        "memory above, you know its discount — do NOT apply it again; just apply whichever known "
+        "code has the biggest %. Only apply a code you don't recognise yet (once) to learn its "
+        "discount, then save it by calling remember with that code's real name and the % you saw. "
+        "Buy each item still marked 'not ordered yet', one order per item.")}
 
 
 def assistant_message(resp) -> dict:
@@ -224,8 +228,9 @@ def run_agent(task, engine, registry, client, max_steps=30, approve=None, **_):
                     if not remembered and not load_memory() and reflect_nudges < 1:
                         reflect_nudges += 1
                         messages.append({"role": "user", "content": (
-                            "Before you finish, call remember('CODE = X% off') for each discount "
-                            "code you tried, so next time you won't have to test them all.")})
+                            "Before you finish, call remember(...) for each discount code you tried, "
+                            "writing its real name and the % it took off, so next time you won't "
+                            "have to test them all.")})
                         continue
                     return AgentResult("verified", steps, client.usage, text_of(resp))
                 if nudges >= MAX_NUDGES:

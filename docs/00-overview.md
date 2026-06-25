@@ -60,6 +60,7 @@ sits under the toolbar. Start with the **demo** version (the simplest task — j
 t-shirt — to see the bare agent work), then pick v0 → v4, hit Run, and watch the agent shop in a
 rendered storefront with a live trace beside its source. Try **v2** (you'll approve each
 checkout) and **v4** (run it twice — the 2nd run reads the coupon lesson the 1st one wrote).
-Model: OpenAI, default `gpt-4o-mini`.
+Model: OpenAI, default `gpt-3.5-turbo` (weak on purpose — switch to `gpt-4o` to watch the gap
+close).
 
 Then the chapters in order, and the [essay](../essay/linkedin.md) for the argument.

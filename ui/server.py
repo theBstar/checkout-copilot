@@ -39,6 +39,15 @@ def index() -> str:
     return (STATIC / "index.html").read_text(encoding="utf-8")
 
 
+@app.get("/report", response_class=HTMLResponse)
+def report() -> str:
+    path = config.RUNS_DIR / "benchmark_report.html"
+    if not path.exists():
+        return ("<p>No benchmark report yet — run <code>make benchmark</code> "
+                "(needs an OpenAI key with quota).</p>")
+    return path.read_text(encoding="utf-8")
+
+
 @app.get("/api/versions")
 def versions() -> JSONResponse:
     return JSONResponse([

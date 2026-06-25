@@ -1,7 +1,7 @@
 [project]
 name = "checkout-copilot"
 version = "0.1.0"
-description = "Harness engineering demo: a from-scratch Codex-style agent that learns to check out reliably"
+description = "Harness engineering demo: an AI shopping agent built component-by-component (v0..v4), so each layer of the harness is visible"
 requires-python = ">=3.11"
 dependencies = [
     "openai>=1.40",

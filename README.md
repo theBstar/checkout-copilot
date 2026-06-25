@@ -63,11 +63,28 @@ basics work), then walk v0 → v4.
 <details><summary>Optional <code>make</code> targets (development)</summary>
 
 ```bash
-make test                  # 87 tests, no API key needed
-make run V=v0              # one version in the terminal
-make run V=v2 --no-approve-all   # terminal $20 approval
-make eval  →  make report  # the matrix v0..v4
+make test                          # the test suite, no API key needed
+make run V=v0                      # one version in the terminal
+make run V=v2 ARGS=--no-approve-all  # terminal $20 approval prompt
+make eval  →  make report          # the matrix v0..v4 -> docs/99-results.md
 ```
+</details>
+
+<details><summary>Optional: reproduce the benchmark numbers yourself</summary>
+
+The qualitative story lives in [docs/99-results.md](docs/99-results.md) and needs no API calls.
+If you want the **quantitative** sweep — every version on real models, with a cash "cost of
+error" per run and a charted HTML report — run it yourself (it makes real OpenAI calls and
+needs **a key with quota**):
+
+```bash
+make benchmark                                   # default: gpt-3.5-turbo + gpt-4o, 10 runs each
+make benchmark SIM_MODELS=gpt-3.5-turbo SIM_RUNS=3   # quick, cheap smoke test first
+```
+
+It writes `.runs/benchmark_report.html` (gitignored; also served by the UI at `/report`). See
+[`simulate.py`](simulate.py) and [`make_report.py`](make_report.py). If you hit
+`429 insufficient_quota`, the key is out of quota — top it up or swap it.
 </details>
 
 ## Architecture map
@@ -86,4 +103,6 @@ ui/          FastAPI + a single page: live trace + rendered storefront + code + 
              interactive approval (/api/approve) and the memory panel (/api/memory)
 ```
 
-Model: **OpenAI, direct** (`OPENAI_API_KEY`), default `gpt-4o-mini`. UI on **port 8090**.
+Model: **OpenAI, direct** (`OPENAI_API_KEY`), default `gpt-3.5-turbo` (a deliberately weaker
+model makes the harness's value obvious — switch to `gpt-4o` in the UI to watch the gap close).
+UI on **port 8090**.

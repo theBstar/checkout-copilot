@@ -13,13 +13,13 @@ populates those itself with the `remember` tool as it discovers each one.
 
 ```python
 def render_scratchpad(task, engine):
-    codes = load_memory()                     # whatever the AGENT has saved with remember()
-    lines = ["Following are the discount codes with discount percentage:"]
-    lines += [f" - {c}" for c in codes] or [" - (none saved yet — remember() each one)"]
-    lines += ["", "Items to be ordered:"]
-    for spec in task.items:                   # status read live from the store, always current
+    lines = ["Items to be ordered:"]           # the task first — what fills the blank memory
+    for spec in task.items:                    # status read live from the store, always current
         ordered = any(spec.matches(engine.catalog[b]) for b in ordered_pids(engine))
         lines.append(f" - {spec.text()} - {'ORDERED' if ordered else 'not ordered yet'}")
+    codes = load_memory()                      # then the codes the AGENT appends with remember()
+    lines += ["", "Discount codes with discount percentage:"]
+    lines += [f" - {c}" for c in codes] or [" - (none yet — remember() each one)"]
     return "\n".join(lines)
 ```
 

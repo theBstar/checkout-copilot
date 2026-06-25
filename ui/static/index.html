@@ -311,10 +311,11 @@ function handle(ev, ctx){
     updateScratchpad(ev.text); openMemPanel();    // v4's live working memory (codes + checklist)
   } else if (k==='tool'){
     if (ev.name==='remember'){
+      // just note it in the trace — the memory panel is driven by 'scratchpad' events, so we
+      // don't refresh the flat list here (that's what made the panel flash + lose the checklist)
       const d=document.createElement('div'); d.className='callout memory';
       d.innerHTML='🧠 saved to memory: '+esc((ev.input&&ev.input.note)||'');
       T.appendChild(d);
-      refreshMemory();
     } else {
       const cls = ev.is_error?'tool err':'tool ok', ic = ev.is_error?'✗':'▸';
       const arrow = ev.page?` <span class="vmeta">→ ${ev.page}</span>`:'';
@@ -322,8 +323,6 @@ function handle(ev, ctx){
       if (ev.is_error) h += `<div class="sub">${esc(ev.summary)}</div>`;
       T.appendChild(row(cls, ic, h));
       paintStore(ctx.browser, ev.page, ev.elements, ev.input && ev.input.element_id);
-      // when a coupon is applied, v4 records its % — pull the updated memory live
-      if (ev.name==='click' && ev.input && ev.input.element_id==='apply_coupon' && !ev.is_error) refreshMemory();
     }
   } else if (k==='verify'){
     const d=document.createElement('div'); d.className='callout verify'; d.innerHTML='⟲ '+esc(ev.text); T.appendChild(d);

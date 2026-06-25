@@ -156,5 +156,10 @@ def run_to_emitter(version, scenario, seed, emit: Emit, model=None, run_id=None)
                     "coupon_applied": score.coupon_applied, "no_overbuy": score.no_overbuy,
                     "total_correct": score.total_correct},
          stopped_reason=result.stopped_reason, steps=result.steps, usage=client.usage)
-    emit("memory", notes=load_memory())  # reflect anything the agent learned this run
+    # v4's panel is the live scratchpad (codes + checklist) — refresh that, not the flat notes
+    # list, so the finished run doesn't clobber the checklist the user was watching.
+    if scratch_fn:
+        emit("scratchpad", text=scratch_fn(engine))
+    else:
+        emit("memory", notes=load_memory())
     emit("done", stopped_reason=result.stopped_reason)

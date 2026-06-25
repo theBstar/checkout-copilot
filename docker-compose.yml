@@ -17,6 +17,9 @@ services:
       - ./tests:/app/tests
       - ./docs:/app/docs
       - ./.runs:/app/.runs
+      # optional benchmark tooling (used by `make benchmark`)
+      - ./simulate.py:/app/simulate.py
+      - ./make_report.py:/app/make_report.py
     # `docker compose run --rm cli <args>` -> python cli.py <args>
 
   test:

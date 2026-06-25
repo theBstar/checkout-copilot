@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-# Non-root user — the agent's whole world is this container (the Codex "sandbox" made literal)
+# Non-root user — the agent's whole world is this container (a sandbox, made literal)
 RUN useradd --create-home --uid 1000 agent
 
 WORKDIR /app
